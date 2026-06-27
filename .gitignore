@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+# Bring-your-own documents + saved indexes (never committed)
+data/corpus/
+*.npz
+examples/outputs/
+!docs/assets/
+.DS_Store
+.idea/
+.vscode/

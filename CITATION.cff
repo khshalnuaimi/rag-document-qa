@@ -1,0 +1,57 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "RAG Document QA: Provider-Agnostic Retrieval-Augmented Generation"
+abstract: >-
+  A clean, provider-agnostic retrieval-augmented generation system for document
+  question answering: sentence-aware chunking, a from-scratch numpy vector store
+  with cosine top-k and maximal marginal relevance, cited grounded answers, and a
+  fully offline extractive fallback that runs without any API key.
+type: software
+authors:
+  - family-names: Alnuaimi
+    given-names: Khaled
+version: 0.1.0
+date-released: "2026-06-28"
+license: MIT
+repository-code: "https://github.com/khshalnuaimi/rag-document-qa"
+keywords:
+  - retrieval-augmented-generation
+  - question-answering
+  - vector-store
+  - maximal-marginal-relevance
+  - sentence-embeddings
+  - natural-language-processing
+references:
+  - type: conference-paper
+    title: "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks"
+    authors:
+      - family-names: Reimers
+        given-names: Nils
+      - family-names: Gurevych
+        given-names: Iryna
+    year: 2019
+    collection-title: >-
+      Proceedings of the 2019 Conference on Empirical Methods in Natural
+      Language Processing and the 9th International Joint Conference on Natural
+      Language Processing (EMNLP-IJCNLP)
+    publisher:
+      name: Association for Computational Linguistics
+    doi: "10.18653/v1/D19-1410"
+  - type: conference-paper
+    title: >-
+      The use of MMR, diversity-based reranking for reordering documents and
+      producing summaries
+    authors:
+      - family-names: Carbonell
+        given-names: Jaime
+      - family-names: Goldstein
+        given-names: Jade
+    year: 1998
+    collection-title: >-
+      Proceedings of the 21st Annual International ACM SIGIR Conference on
+      Research and Development in Information Retrieval (SIGIR '98)
+    start: 335
+    end: 336
+    publisher:
+      name: Association for Computing Machinery
+    doi: "10.1145/290941.291025"

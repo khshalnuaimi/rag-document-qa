@@ -1,0 +1,59 @@
+[project]
+name = "rag-document-qa"
+version = "0.1.0"
+description = "Provider-agnostic retrieval-augmented generation for document QA: sentence-aware chunking, a from-scratch vector store with MMR, cited grounded answers, and a fully offline fallback."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Khaled Alnuaimi" }]
+keywords = ["rag","retrieval-augmented-generation","question-answering","vector-store","mmr","sentence-embeddings","llm","nlp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+embed = ["sentence-transformers>=2.7"]
+pdf = ["pypdf>=4.0"]
+viz = ["matplotlib>=3.8"]
+openai = ["openai>=1.0"]
+anthropic = ["anthropic>=0.39"]
+dev = ["pytest>=8.0","ruff>=0.5","mypy>=1.10","rag-document-qa[embed,viz,pdf]"]
+
+[project.urls]
+Homepage = "https://github.com/khshalnuaimi/rag-document-qa"
+Repository = "https://github.com/khshalnuaimi/rag-document-qa"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_qa"]
+artifacts = ["src/rag_qa/py.typed"]
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "examples", "tests", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+
+[tool.mypy]
+files = ["src"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
