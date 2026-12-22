@@ -200,6 +200,25 @@ Answer:"""
     assert "iron oxide" in answer
 
 
+def test_extractive_drops_weak_matches_from_other_chunks() -> None:
+    # Spare answer slots must not be filled by a sentence about another planet
+    # just because it shares a word or two ("called", "planet") with the question.
+    prompt = """\
+Context:
+[1] (mars) Mars is often called the Red Planet because of iron oxide.
+
+[2] (earth) About 71 percent of its surface is covered by water, which is why \
+it is sometimes called the blue planet.
+
+[3] (jupiter) Jupiter is the fifth planet from the Sun.
+
+Question: Why is Mars called the Red Planet?
+
+Answer:"""
+    answer = ExtractiveBackend().generate(prompt)
+    assert answer == "[1] Mars is often called the Red Planet because of iron oxide."
+
+
 # --- Mocked-client tests for the hosted backends (no network) -------------------
 
 

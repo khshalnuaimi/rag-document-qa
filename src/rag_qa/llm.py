@@ -107,7 +107,8 @@ class ExtractiveBackend:
 
     Given a prompt that embeds a question and numbered context chunks, this
     backend re-ranks every sentence in the context by lexical overlap with the
-    question and stitches together the top few. It never invents text: the
+    question and stitches together the top few, skipping sentences that match at
+    most half as many question words as the best one. It never invents text: the
     answer is assembled from sentences that actually appear in the retrieved
     documents. If no sentence shares any content word with the question, it
     returns :data:`DONT_KNOW`.
@@ -181,7 +182,7 @@ class ExtractiveBackend:
         if not q_terms:
             return DONT_KNOW
 
-        scored: list[tuple[float, int, int | None, str]] = []
+        scored: list[tuple[int, float, int, int | None, str]] = []
         for idx, (marker, sentence) in enumerate(tagged):
             terms = _content_terms(sentence)
             if not terms:
@@ -192,18 +193,24 @@ class ExtractiveBackend:
             # Normalize by sentence length so a long sentence does not win on
             # raw overlap alone; keep the index for stable, readable ordering.
             score = overlap / (1.0 + 0.01 * len(terms))
-            scored.append((score, idx, marker, sentence))
+            scored.append((overlap, score, idx, marker, sentence))
 
         if not scored:
             return DONT_KNOW
 
+        # Drop weak matches: a sentence must share more than half as many
+        # question terms as the best one. Otherwise spare answer slots fill up
+        # with sentences about something else that share one common word.
+        best_overlap = max(item[0] for item in scored)
+        scored = [item for item in scored if 2 * item[0] > best_overlap]
+
         # Pick the best sentences by score, then restore document order so the
         # stitched answer reads naturally. Each kept sentence is emitted with the
         # marker of the chunk it came from.
-        scored.sort(key=lambda t: (-t[0], t[1]))
-        chosen = sorted(scored[: self.max_sentences], key=lambda t: t[1])
+        scored.sort(key=lambda t: (-t[1], t[2]))
+        chosen = sorted(scored[: self.max_sentences], key=lambda t: t[2])
         parts = []
-        for _score, _idx, marker, sentence in chosen:
+        for _overlap, _score, _idx, marker, sentence in chosen:
             if marker is None:
                 parts.append(sentence)
             else:

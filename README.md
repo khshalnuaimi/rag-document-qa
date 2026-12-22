@@ -2,6 +2,7 @@
 
 Provider-agnostic retrieval-augmented generation for document question answering — runs fully offline, with no API key, by default.
 
+[![Tests](https://github.com/khshalnuaimi/rag-document-qa/actions/workflows/tests.yml/badge.svg)](https://github.com/khshalnuaimi/rag-document-qa/actions/workflows/tests.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
 ![Build from source](https://img.shields.io/badge/build-from%20source-informational.svg)
@@ -12,7 +13,7 @@ Retrieval-augmented generation (RAG) answers a question over a document collecti
 
 This repository implements that pipeline from scratch, with two design choices that set it apart from the usual framework-plus-OpenAI tutorial:
 
-- **It is provider-agnostic.** Answer synthesis sits behind a one-method `LLMBackend` protocol. The default backend is an *offline extractive answerer* that needs no API key and no model download — it re-ranks the sentences of the retrieved context against the question and stitches the best ones into a grounded answer. Pluggable OpenAI, Anthropic, and OpenAI-compatible (Ollama / vLLM / LM Studio) backends light up automatically when their SDK and API key are present.
+- **It is provider-agnostic.** Answer synthesis sits behind a one-method `LLMBackend` protocol. The default backend is an *offline extractive answerer* that needs no API key and no model download — it re-ranks the sentences of the retrieved context against the question, drops weak matches, and stitches the best ones into a grounded answer. Matching is by shared words, so an off-topic sentence can still slip in. Pluggable OpenAI, Anthropic, and OpenAI-compatible (Ollama / vLLM / LM Studio) backends light up automatically when their SDK and API key are present.
 - **It runs fully offline.** Embeddings use a real `sentence-transformers` encoder when the `embed` extra is installed, and fall back to a deterministic dependency-free hashing embedder otherwise. Paired with the extractive backend, the entire demo — chunking, retrieval, cited answers — runs end to end on a clean machine with `numpy` as the only required dependency.
 
 The vector store is hand-written numpy (cosine top-k **and** maximal marginal relevance), not a vector database, so the retrieval mechanics are visible and testable.
@@ -129,32 +130,27 @@ Citations:
 
 ==============================================================================
 Q: Why is Mars called the Red Planet?
-A: [1] Mars is the fourth planet from the Sun and is often called the Red Planet because iron oxide, or rust, in its surface dust gives it a reddish color. [3] About 71 percent of its surface is covered by water, which is why it is sometimes called the blue planet. [4] Jupiter is the fifth planet from the Sun and the largest in the Solar System.
+A: [1] Mars is the fourth planet from the Sun and is often called the Red Planet because iron oxide, or rust, in its surface dust gives it a reddish color.
 Citations:
   [1] mars#0 (score 0.736): Mars is the fourth planet from the Sun and is often called the Red Planet because iron oxide, or rust, in its surface dust gives it a reddish color. It is a co…
-  [3] earth#0 (score 0.447): Earth is the third planet from the Sun and the only place known to support life. About 71 percent of its surface is covered by water, which is why it is someti…
-  [4] jupiter#0 (score 0.488): Jupiter is the fifth planet from the Sun and the largest in the Solar System. It is a gas giant composed mainly of hydrogen and helium, with no solid surface t…
 
 ==============================================================================
 Q: How long does sunlight take to reach Earth?
-A: [1] Sunlight takes about eight minutes and twenty seconds to reach Earth. [2] It lies on average about 384,400 kilometers from Earth. [3] Earth has a single natural satellite, the Moon.
+A: [1] Sunlight takes about eight minutes and twenty seconds to reach Earth.
 Citations:
   [1] sun#0 (score 0.570): The Sun is the star at the center of the Solar System. It is a nearly perfect sphere of hot plasma, made mostly of hydrogen and helium, and it accounts for abo…
-  [2] moon#0 (score 0.340): The Moon is Earth's only natural satellite and the brightest object in the night sky after the Sun. It lies on average about 384,400 kilometers from Earth. The…
-  [3] earth#0 (score 0.422): Earth is the third planet from the Sun and the only place known to support life. About 71 percent of its surface is covered by water, which is why it is someti…
 
 ==============================================================================
 Q: What is the Great Red Spot on Jupiter?
-A: [1] Jupiter is the fifth planet from the Sun and the largest in the Solar System. [1] Jupiter is so massive that it is more than twice as heavy as all the other planets combined. [1] Its most famous feature is the Great Red Spot, a giant storm larger than Earth that has been observed for at least two centuries.
+A: [1] Its most famous feature is the Great Red Spot, a giant storm larger than Earth that has been observed for at least two centuries.
 Citations:
   [1] jupiter#0 (score 0.720): Jupiter is the fifth planet from the Sun and the largest in the Solar System. It is a gas giant composed mainly of hydrogen and helium, with no solid surface t…
 
 ==============================================================================
 Q: Where is the asteroid belt and what is its largest object?
-A: [1] The asteroid belt is a region of the Solar System that lies between the orbits of Mars and Jupiter. [1] The largest body in the belt is Ceres, which is round enough to be classified as a dwarf planet. [4] Jupiter is the fifth planet from the Sun and the largest in the Solar System.
+A: [1] The asteroid belt is a region of the Solar System that lies between the orbits of Mars and Jupiter. [1] The largest body in the belt is Ceres, which is round enough to be classified as a dwarf planet.
 Citations:
   [1] asteroid_belt#0 (score 0.772): The asteroid belt is a region of the Solar System that lies between the orbits of Mars and Jupiter. It contains a great many rocky bodies called asteroids, whi…
-  [4] jupiter#0 (score 0.424): Jupiter is the fifth planet from the Sun and the largest in the Solar System. It is a gas giant composed mainly of hydrogen and helium, with no solid surface t…
 
 ==============================================================================
 Q: What is the capital city of France?
