@@ -36,7 +36,7 @@ from data.sample_docs import SAMPLE_DOCS  # noqa: E402
 
 from rag_qa import RagPipeline, get_embedder  # noqa: E402
 from rag_qa.embeddings import sentence_transformers_available  # noqa: E402
-from rag_qa.llm import get_llm_backend  # noqa: E402
+from rag_qa.llm import DONT_KNOW, get_llm_backend  # noqa: E402
 
 EXAMPLE_QUESTIONS = [
     "What fraction of the Solar System's mass is in the Sun?",
@@ -128,8 +128,10 @@ def _print_answer(pipeline: RagPipeline, question: str, k: int) -> None:
                 f"  {cite.marker} {cite.source}#{cite.chunk_index} "
                 f"(score {cite.score:.3f}): {cite.snippet}"
             )
-    else:
+    elif result.answer == DONT_KNOW:
         print("Citations: (none — answer not grounded in the corpus)")
+    else:
+        print("Citations: (none verified)")
 
 
 def main(argv: list[str] | None = None) -> None:

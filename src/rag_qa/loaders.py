@@ -79,9 +79,13 @@ def load_pdfs(paths: Iterable[str | Path]) -> dict[str, str]:
     ------
     ImportError
         If ``pypdf`` is not installed (see :func:`load_pdf`).
+    ValueError
+        If two paths share the same stem.
     """
     out: dict[str, str] = {}
     for path in paths:
         p = Path(path)
+        if p.stem in out:
+            raise ValueError(f"duplicate PDF name {p.stem!r}: {p}")
         out[p.stem] = load_pdf(p)
     return out

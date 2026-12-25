@@ -109,6 +109,13 @@ def test_load_pdfs_maps_stems_to_text(tmp_path) -> None:  # type: ignore[no-unty
     assert "Beta document body." in docs["beta"]
 
 
+def test_load_pdfs_rejects_duplicate_stems(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # Two files with the same name must not silently overwrite each other.
+    monkeypatch.setattr("rag_qa.loaders.load_pdf", str)
+    with pytest.raises(ValueError, match="report"):
+        load_pdfs(["2023/report.pdf", "2024/report.pdf"])
+
+
 def test_load_pdf_without_extra_raises_importerror(
     tmp_path, monkeypatch  # type: ignore[no-untyped-def]
 ) -> None:

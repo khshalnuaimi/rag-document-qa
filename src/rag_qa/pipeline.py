@@ -99,10 +99,14 @@ def _snippet(text: str, limit: int = 160) -> str:
 
 
 def _build_context(retrieved: list[tuple[Chunk, float]]) -> str:
-    """Render retrieved chunks as a numbered ``[n] (source) text`` block."""
+    """Render retrieved chunks as a numbered ``[n] (source) text`` block.
+
+    Blank lines separate chunks, so whitespace inside a chunk is collapsed.
+    """
     lines = []
     for i, (chunk, _score) in enumerate(retrieved, start=1):
-        lines.append(f"[{i}] ({chunk.source}) {chunk.text}")
+        text = " ".join(chunk.text.split())
+        lines.append(f"[{i}] ({chunk.source}) {text}")
     return "\n\n".join(lines)
 
 
@@ -247,7 +251,8 @@ class RagPipeline:
            emitted (e.g. ``"Paris is the capital [1]."`` over an unrelated chunk)
            from producing a citation. The default :class:`ExtractiveBackend`
            emits markers only for chunks it drew sentences from, so its markers
-           always pass; this check is the safety net for hosted LLM backends.
+           normally pass; this check is the safety net for hosted LLM backends.
+           The match is verbatim, so a marker on a paraphrase is dropped.
 
         A marker that fails either test is stripped from the returned answer, so
         no orphan marker is ever shown to the user with no backing citation.
@@ -268,7 +273,8 @@ class RagPipeline:
         # its marker inherits that sentence's support. The prose used for the
         # support check has its markers removed AND the whitespace they left
         # before punctuation repaired ("blue [1]." -> "blue."), so a genuine
-        # chunk sentence still matches.
+        # chunk sentence still matches. The chunk text gets the same treatment,
+        # because a source can contain bracketed reference numbers of its own.
         units = _answer_units(answer_text)
         supported: dict[int, bool] = {}
         for prose, markers in units:
@@ -276,7 +282,7 @@ class RagPipeline:
             for n in markers:
                 if not 1 <= n <= k:
                     continue
-                chunk_text = _normalize(retrieved[n - 1][0].text)
+                chunk_text = _normalize(_strip_markers(retrieved[n - 1][0].text))
                 if norm_prose and norm_prose in chunk_text:
                     supported[n] = True
                 else:
@@ -320,19 +326,24 @@ def _normalize(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def _marker_free_prose(text: str) -> str:
-    """Strip markers and any leading ``(source)`` cue, repairing punctuation.
+def _strip_markers(text: str) -> str:
+    """Remove ``[n]`` markers and repair the punctuation spacing they leave.
 
     Removing an inline marker can leave a space before punctuation
     (``"blue [1]."`` -> ``"blue ."``); this collapses that back
     (``-> "blue."``) so the prose still matches a genuine chunk sentence.
+    """
+    body = _MARKER_RE.sub("", text)
+    return re.sub(r"\s+([.,;:!?])", r"\1", body)  # repair " ." -> "."
+
+
+def _marker_free_prose(text: str) -> str:
+    """Strip markers and any leading ``(source)`` cue from answer prose.
+
     Only answer prose is passed through here — never a raw chunk body, where a
     leading parenthetical may be real content.
     """
-    body = _MARKER_RE.sub("", text)
-    body = _SOURCE_CUE_RE.sub("", body)
-    body = re.sub(r"\s+([.,;:!?])", r"\1", body)  # repair " ." -> "."
-    return body
+    return _SOURCE_CUE_RE.sub("", _strip_markers(text))
 
 
 def _answer_units(answer_text: str) -> list[tuple[str, list[int]]]:

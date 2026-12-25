@@ -9,7 +9,7 @@ objects alongside an ``(n, dim)`` embedding matrix and supports:
   little query relevance for diversity so the retrieved set does not pile up
   near-duplicate chunks.
 - :meth:`VectorStore.save` / :meth:`VectorStore.load` -- persist the embeddings
-  (``.npz``) and chunk metadata (``.json``) and round-trip them.
+  (``.npz``) and chunk text and metadata (``.json``) and round-trip them.
 
 Embeddings are L2-normalized on insertion, so a dot product is exactly a cosine
 similarity and retrieval is a single matrix-vector product.

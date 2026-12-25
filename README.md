@@ -21,16 +21,16 @@ The vector store is hand-written numpy (cosine top-k **and** maximal marginal re
 ## Method
 
 1. **Chunking** (`chunking.py`) — documents are split sentence-aware: text is broken on sentence boundaries, sentences are greedily packed up to `max_chars`, and a trailing `overlap` of characters is carried into the next chunk so a fact straddling a boundary stays recoverable. A single sentence longer than `max_chars` is hard-split. Character offsets are tracked honestly so every chunk can be located in its source.
-2. **Embeddings** (`embeddings.py`) — `get_embedder` picks `sentence-transformers` (default `all-MiniLM-L6-v2`) when the `embed` extra is installed, and otherwise a `HashingEmbedder`: a signed hashing trick over token hashes, L2-normalized, deterministic across runs and machines. The fallback captures lexical overlap, not deep semantics, but keeps the pipeline running with zero downloads.
+2. **Embeddings** (`embeddings.py`) — `get_embedder` picks `sentence-transformers` (default `all-MiniLM-L6-v2`) when the `embed` extra is installed, and otherwise a `HashingEmbedder`: a signed hashing trick over token hashes, L2-normalized, deterministic across runs and machines. The fallback captures lexical overlap, not deep semantics, but keeps the pipeline running with zero downloads. The default model ([`all-MiniLM-L6-v2`](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache-2.0) is downloaded on first use and is not included here.
 3. **Vector store + MMR** (`vectorstore.py`) — a from-scratch numpy store holds the chunks and an `(n, dim)` matrix of unit-norm embeddings, so a cosine similarity is a single matrix–vector product. `search` returns plain cosine top-k. `search_mmr` implements **Maximal Marginal Relevance**, which selects each next chunk to maximize
 
    ```
    MMR = λ · sim(q, d) − (1 − λ) · max_{d' ∈ S} sim(d, d')
    ```
 
-   where `q` is the query, `d` a candidate, and `S` the set already chosen. `λ = 1` reduces to plain top-k; lower `λ` trades a little relevance for diversity, so the retrieved set does not pile up near-duplicate chunks. The store also persists to `.npz` (embeddings) + `.json` (chunk metadata) and round-trips exactly.
+   where `q` is the query, `d` a candidate, and `S` the set already chosen. `λ = 1` reduces to plain top-k; lower `λ` trades a little relevance for diversity, so the retrieved set does not pile up near-duplicate chunks. The store also saves embeddings to `.npz` and chunk text and metadata to `.json` and round-trips exactly.
 4. **Retrieval** — the pipeline retrieves the top `k` chunks for a question (MMR by default), and reports each chunk's cosine score for transparency.
-5. **Grounded, cited synthesis** (`pipeline.py`, `llm.py`) — the retrieved chunks are numbered `[1] .. [k]` into a prompt that instructs the backend to answer **only** from the context, cite with `[n]` markers, and say it does not know when the answer is not present. The default extractive backend produces an answer drawn verbatim from the context (never invented) and tags each sentence with the marker of the chunk it came from, so its markers are honest by construction. After synthesis the pipeline **reconciles markers with citations**: a marker is kept (and its citation emitted) only if it is in range *and* the chunk it points at actually contains a sentence in the answer. A marker that is out of range or unsupported is stripped from the answer text and never cited — so the `[n]` markers shown to the reader and the returned `citations` list are always consistent (this also catches a hosted LLM hallucinating a marker over an unrelated chunk).
+5. **Grounded, cited synthesis** (`pipeline.py`, `llm.py`) — the retrieved chunks are numbered `[1] .. [k]` into a prompt that instructs the backend to answer **only** from the context, cite with `[n]` markers, and say it does not know when the answer is not present. The default extractive backend produces an answer drawn verbatim from the context (never invented) and tags each sentence with the marker of the chunk it came from, so its markers are honest by construction. After synthesis the pipeline **reconciles markers with citations**: a marker is kept (and its citation emitted) only if it is in range *and* the chunk it points at actually contains a sentence in the answer. A marker that is out of range or unsupported is stripped from the answer text and never cited — so the `[n]` markers shown to the reader and the returned `citations` list are always consistent (this also catches a hosted LLM hallucinating a marker over an unrelated chunk). The check requires a verbatim match. A hosted model's citation is dropped if it paraphrases the source. Bracketed numbers in the source text itself, such as a reference `[7]`, are also treated as markers, so they can be removed from the answer.
 6. **Provider-agnostic backends** — `get_llm_backend` resolves a backend by precedence: OpenAI if its SDK is installed and `OPENAI_API_KEY` is set, else Anthropic if its SDK is installed and `ANTHROPIC_API_KEY` is set, else the offline extractive backend. Only the *presence* of a key is checked; key values are never read or logged.
 
 ## Install
@@ -58,6 +58,8 @@ uv sync --extra embed --extra viz          # real embeddings + the demo figure
 uv sync --extra openai --extra anthropic   # enable hosted LLM backends
 ```
 
+Pass all the extras you want in a single `uv sync` command. A later sync removes any extras it does not name.
+
 The `dev` extra installs the test tooling plus `embed`, `viz`, and `pdf` (the `openai` / `anthropic` SDKs are intentionally omitted — those code paths are gated lazy imports and type-check without the SDKs present):
 
 ```bash
@@ -66,7 +68,7 @@ uv sync --extra dev
 
 ## Quickstart
 
-The whole thing runs offline — no key, no network:
+The whole thing runs offline — no key, no network. Run it from the repository root; `data/` is not part of the installed package:
 
 ```python
 from rag_qa import RagPipeline
@@ -88,7 +90,7 @@ from rag_qa.llm import get_llm_backend
 llm = get_llm_backend(prefer="auto")          # OpenAI/Anthropic if available, else extractive
 result = pipeline.answer("...", llm=llm)
 # Or target a local OpenAI-compatible server:
-# llm = get_llm_backend(prefer="openai", base_url="http://localhost:11434/v1", model="llama3")
+# llm = get_llm_backend(prefer="openai", base_url="http://localhost:11434/v1", api_key="ollama", model="llama3")
 ```
 
 ## Data
@@ -104,15 +106,15 @@ pipeline = RagPipeline.from_documents(load_pdfs(["report.pdf", "notes.pdf"]))
 print(pipeline.answer("What does the report conclude?").answer)
 ```
 
-Bring-your-own documents and saved vector-store indexes are gitignored (`data/corpus/`, `*.npz`) — nothing of yours is committed.
+Files under `data/corpus/` and `indexes/` are gitignored. A saved index consists of an `.npz` file and a `.json` file that contains your document text, so save it under `indexes/`.
 
 ## Results
 
-Running the demo on the bundled corpus retrieves the right chunks, grounds each answer in them with citations whose `[n]` markers are consistent with the answer text, and abstains honestly when the answer is not in the documents. The figure below shows the top-5 cosine scores for one query — `jupiter#0` dominates, exactly as it should:
+On the bundled corpus, the demo retrieves the right chunks and grounds each answer in them with citations whose `[n]` markers are consistent with the answer text. It abstains when no retrieved sentence shares a content word with the question, so an unanswerable question on a covered topic can still get an off-topic answer. The figure below shows the top-5 cosine scores for one query — `jupiter#0` dominates, exactly as it should:
 
 ![Retrieval scores for a Jupiter query](docs/assets/retrieval_scores.png)
 
-The block below is the **exact output with the `embed` extra installed** (the `sentence-transformers` backend) — i.e. after `uv sync --extra dev` (which includes `embed`) or `uv sync --extra embed`, then `uv run python examples/run_qa.py`. Retrieval scores are embedding-model-specific, so the **offline hashing fallback** (no `embed` extra) produces different scores and, for some questions, different retrieved chunks; it still runs end to end and returns grounded, cited answers, just not the verbatim numbers shown here. The answer backend in both cases is the offline `ExtractiveBackend` (no API key); to switch to a real LLM, install the `openai` or `anthropic` extra and set the corresponding key. Each answer sentence is prefixed with the `[n]` marker of the chunk it was drawn from, so the markers and the citation list always agree.
+The block below shows the **exact output with the `embed` and `viz` extras installed** (the `sentence-transformers` backend), with figure paths relative to the repository. To reproduce it, run `uv sync --extra dev` (which includes both extras) or `uv sync --extra embed --extra viz`, then `uv run python examples/run_qa.py`. Retrieval scores are embedding-model-specific, so the **offline hashing fallback** (no `embed` extra) produces different scores and, for some questions, different retrieved chunks; it still runs end to end and returns grounded, cited answers, just not the verbatim numbers shown here. The answer backend in both cases is the offline `ExtractiveBackend` (no API key); to switch to a real LLM, install the `openai` or `anthropic` extra and set the corresponding key. Each answer sentence is prefixed with the `[n]` marker of the chunk it was drawn from, so the markers and the citation list always agree.
 
 ```text
 RAG document QA — bundled Solar System demo
@@ -187,4 +189,4 @@ MIT. See [`LICENSE`](LICENSE).
 
 ---
 
-*A clean-room implementation of a retrieval-augmented document-QA system I first built during my PhD studies, rebuilt from scratch to be provider-agnostic and to run fully offline. The methods are standard and public — chunking, dense retrieval, maximal marginal relevance (Carbonell & Goldstein), and sentence embeddings (Reimers & Gurevych); no claim of inventing them, and not a course submission.*
+*I first built this retrieval-augmented document-QA system during my PhD studies and rebuilt it from scratch to be provider-agnostic and run fully offline. The methods are standard and public — chunking, dense retrieval, maximal marginal relevance (Carbonell & Goldstein), and sentence embeddings (Reimers & Gurevych). I make no claim to have invented them.*

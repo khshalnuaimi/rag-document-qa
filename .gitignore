@@ -12,8 +12,10 @@ env/
 .ruff_cache/
 .mypy_cache/
 .cache/
-# Bring-your-own documents + saved indexes (never committed)
+# Bring-your-own documents + saved indexes. A saved index is an .npz plus a
+# .json that contains the document text, so save it under indexes/.
 data/corpus/
+indexes/
 *.npz
 examples/outputs/
 !docs/assets/

@@ -6,6 +6,7 @@ backend; no network and no LLM SDK are involved.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -131,7 +132,7 @@ def _retrieved(*specs: tuple[str, str, float]) -> list[tuple[Chunk, float]]:
 
 def test_orphan_out_of_range_marker_is_stripped_and_uncited() -> None:
     # An out-of-range marker [99] must be removed from the answer text and never
-    # cited — no orphan marker shown to the user (BLOCKER 2).
+    # cited — no orphan marker shown to the user.
     retrieved = _retrieved(("a", "Alpha text.", 0.9), ("b", "Beta text.", 0.5))
     answer, cites = _RP._reconcile("Alpha text. [99]", retrieved)
     assert "[99]" not in answer
@@ -140,7 +141,7 @@ def test_orphan_out_of_range_marker_is_stripped_and_uncited() -> None:
 
 def test_unsupported_in_range_marker_is_rejected() -> None:
     # An in-range marker that the chunk does NOT actually support must not yield
-    # a citation, and the marker is stripped (BLOCKER 3). "Paris is the capital"
+    # a citation, and the marker is stripped. "Paris is the capital"
     # is not in either chunk.
     retrieved = _retrieved(
         ("a", "The sky is blue.", 0.9),
@@ -233,3 +234,47 @@ def test_dont_know_passes_through_with_no_citations() -> None:
     answer, cites = _RP._reconcile(DONT_KNOW, retrieved)
     assert answer == DONT_KNOW
     assert cites == []
+
+
+def test_sentence_after_blank_line_is_cited() -> None:
+    # A chunk can hold several paragraphs; sentences from every paragraph must
+    # carry the chunk's marker, not only those from the first one.
+    pipe = RagPipeline.from_documents(
+        {"pets": "Cats sleep for most of the day.\n\nDogs bark loudly at night."},
+        embedder=HashingEmbedder(seed=0),
+    )
+    result = pipe.answer("Why do dogs bark?")
+    assert result.answer == "[1] Dogs bark loudly at night."
+    assert [c.source for c in result.citations] == ["pets"]
+
+
+def test_source_with_bracketed_reference_number_is_cited() -> None:
+    # A reference number inside the source text must not break the support check.
+    pipe = RagPipeline.from_documents(
+        {
+            "paper": "Attention models outperform recurrent networks on "
+            "translation [7]. Training is faster."
+        },
+        embedder=HashingEmbedder(seed=0),
+    )
+    result = pipe.answer("Do attention models outperform recurrent networks?")
+    assert result.answer.startswith("[1] Attention models outperform")
+    assert [c.source for c in result.citations] == ["paper"]
+
+
+def test_example_does_not_call_a_paraphrase_ungrounded(capsys) -> None:  # type: ignore[no-untyped-def]
+    # A paraphrase loses its citation because the check is verbatim. That does
+    # not show the answer is ungrounded, so the demo must not say so.
+    spec = importlib.util.spec_from_file_location(
+        "run_qa_example", _REPO_ROOT / "examples" / "run_qa.py"
+    )
+    assert spec is not None and spec.loader is not None
+    run_qa = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run_qa)
+
+    class _Paraphrase:
+        def answer(self, question: str, **_kwargs: object) -> RagAnswer:
+            return RagAnswer(question=question, answer="Rust makes Mars red.")
+
+    run_qa._print_answer(_Paraphrase(), "Why is Mars red?", 4)
+    assert "Citations: (none verified)" in capsys.readouterr().out
